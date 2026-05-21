@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import {
   computeKpis,
-  openByStation,
+  lensTrackerBySku,
+  openStationStatus,
   weeklyAchievement,
 } from "@/lib/analytics";
 import {
@@ -15,9 +16,12 @@ import {
 } from "@/lib/types";
 import { KpiCards } from "./kpi-cards";
 import { MltTrend } from "./mlt-trend";
-import { StationDistributionChart } from "./station-distribution";
-import { AtRiskTable } from "./at-risk-table";
+import { MltP90Trend } from "./mlt-p90-trend";
+import { StationStatusTable } from "./station-status-table";
 import { GbInventoryPanel } from "./gb-inventory";
+import { LensTracker } from "./lens-tracker";
+import { RiskLegend } from "./risk-legend";
+import { SectionHeader } from "./section-header";
 import { cn } from "@/lib/utils";
 
 type VipFilter = "all" | "vip" | "non-vip";
@@ -40,27 +44,44 @@ export function ProjectView({
 
   const stations =
     project === "hypernova" ? HYPERNOVA_STATIONS : MODELO_STATIONS;
-  const kpis = computeKpis(filteredPos, project);
+  // Hypernova VIP filter tightens the target to 21 days; All / Non-VIP keep 28.
+  const mltTarget =
+    project === "hypernova" ? (vip === "vip" ? 21 : 28) : 48;
   const weekly = useMemo(
-    () => weeklyAchievement(filteredPos, project, 12),
-    [filteredPos, project]
+    () => weeklyAchievement(filteredPos, project, 12, mltTarget),
+    [filteredPos, project, mltTarget]
   );
-  const stationDist = useMemo(
-    () => openByStation(filteredPos, project, stations),
+  const kpis = useMemo(
+    () => computeKpis(filteredPos, project, weekly, mltTarget),
+    [filteredPos, project, weekly, mltTarget]
+  );
+  const stationRows = useMemo(
+    () => openStationStatus(filteredPos, project, stations),
     [filteredPos, project, stations]
   );
-
+  const lensRows = useMemo(
+    () => (project === "hypernova" ? lensTrackerBySku(filteredPos) : []),
+    [filteredPos, project]
+  );
   return (
     <div className="space-y-4">
       {project === "hypernova" && (
         <VipFilterBar value={vip} onChange={setVip} />
       )}
+
+      <SectionHeader>Performance</SectionHeader>
       <KpiCards summary={kpis} project={project} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <MltTrend data={weekly} project={project} />
-        <StationDistributionChart data={stationDist} />
+        <MltTrend data={weekly} project={project} mltTarget={mltTarget} />
+        <MltP90Trend data={weekly} project={project} mltTarget={mltTarget} />
       </div>
-      <AtRiskTable pos={filteredPos} project={project} />
+
+      <SectionHeader className="pt-4">Open Orders</SectionHeader>
+      <RiskLegend project={project} />
+      <StationStatusTable rows={stationRows} project={project} />
+
+      <SectionHeader className="pt-4">Supply & Fulfillment</SectionHeader>
+      {project === "hypernova" && <LensTracker rows={lensRows} />}
       {project === "modelo" && gbInventory && (
         <GbInventoryPanel rows={gbInventory} />
       )}

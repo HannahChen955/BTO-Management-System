@@ -24,18 +24,10 @@ export function DashboardShell({
   const [active, setActive] = useState<Project>("hypernova");
   return (
     <div className="space-y-5">
-      <header className="space-y-1">
-        <div className="text-xs font-medium uppercase tracking-wider text-neutral-500">
-          BTO Operations
-        </div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Build-to-Order Management Dashboard
-        </h1>
-        <p className="max-w-3xl text-sm text-neutral-500">
-          Customer-configured smart eyewear orders. Track receipts, WIP, MLT
-          achievement, and at-risk POs across Hypernova and Modelo programs.
-        </p>
-      </header>
+      <p className="max-w-3xl text-sm text-neutral-500">
+        Customer-configured smart eyewear orders. Track receipts, WIP, MLT
+        achievement, and at-risk POs across Hypernova and Modelo programs.
+      </p>
       <div className="flex items-end gap-1 border-b border-neutral-200 dark:border-neutral-800">
         {TABS.map((tab) => {
           const isActive = active === tab.id;

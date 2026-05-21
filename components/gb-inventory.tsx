@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import { GbInventoryRow } from "@/lib/types";
 import {
   Card,
@@ -6,86 +9,176 @@ import {
   CardHeader,
   CardTitle,
 } from "./ui/card";
-import { Badge } from "./ui/badge";
+import { cn } from "@/lib/utils";
 
-function coverage(row: GbInventoryRow) {
-  return row.weeklyDemand > 0 ? row.onHand / row.weeklyDemand : 0;
+interface Computed extends GbInventoryRow {
+  invVsPo: number;
+  availableQty: number;
+  availableVsPo: number;
 }
 
-function coverageVariant(weeks: number): "critical" | "watch" | "ok" {
-  if (weeks < 0.7) return "critical";
-  if (weeks < 1.2) return "watch";
-  return "ok";
+function computeRow(r: GbInventoryRow): Computed {
+  const invVsPo = r.inventoryQty - r.poQty;
+  const availableQty = r.inventoryQty - r.onHoldQty;
+  const availableVsPo = availableQty - r.poQty;
+  return { ...r, invVsPo, availableQty, availableVsPo };
+}
+
+type MetricKey = Exclude<keyof Computed, "sku">;
+
+interface Column {
+  key: MetricKey;
+  label: string;
+  isGap?: boolean;
+}
+
+const COLUMNS: Column[] = [
+  { key: "poQty", label: "PO qty" },
+  { key: "inventoryQty", label: "GB Inventory qty" },
+  { key: "invVsPo", label: "GB Inventory vs PO qty", isGap: true },
+  { key: "onHoldQty", label: "GB On hold qty" },
+  { key: "availableQty", label: "GB Available qty" },
+  { key: "availableVsPo", label: "GB Available vs PO", isGap: true },
+];
+
+function renderCell(value: number, isGap?: boolean) {
+  const negative = isGap && value < 0;
+  const positive = isGap && value > 0;
+  return {
+    cls: cn(
+      "tabular-nums",
+      negative && "font-semibold text-red-600 dark:text-red-400",
+      positive && "text-emerald-700 dark:text-emerald-400",
+      !isGap && value === 0 && "text-neutral-400"
+    ),
+    text: isGap && value > 0 ? `+${value}` : String(value),
+  };
 }
 
 export function GbInventoryPanel({ rows }: { rows: GbInventoryRow[] }) {
-  const totalOnHand = rows.reduce((s, r) => s + r.onHand, 0);
-  const totalDemand = rows.reduce((s, r) => s + r.weeklyDemand, 0);
-  const lowSku = rows.filter((r) => coverage(r) < 0.7).length;
-  const sorted = [...rows].sort((a, b) => coverage(a) - coverage(b));
+  const [showAll, setShowAll] = useState(false);
+  const computed = rows.map(computeRow);
+
+  // Totals over ALL SKUs (not just visible ones).
+  const totalPo = computed.reduce((s, r) => s + r.poQty, 0);
+  const totalInv = computed.reduce((s, r) => s + r.inventoryQty, 0);
+  const totalOnHold = computed.reduce((s, r) => s + r.onHoldQty, 0);
+  const totalAvail = totalInv - totalOnHold;
+  const totals: Record<MetricKey, number> = {
+    poQty: totalPo,
+    inventoryQty: totalInv,
+    invVsPo: totalInv - totalPo,
+    onHoldQty: totalOnHold,
+    availableQty: totalAvail,
+    availableVsPo: totalAvail - totalPo,
+  };
+
+  const shortages = computed.filter((r) => r.availableVsPo < 0).length;
+  // Active = SKUs with open-PO demand or with on-hold (something to action).
+  const activeRows = computed.filter(
+    (r) => r.poQty > 0 || r.onHoldQty > 0
+  );
+  const visibleRows = showAll ? computed : activeRows;
+  const hiddenCount = computed.length - activeRows.length;
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base text-neutral-900 dark:text-neutral-100">
-          GB Inventory (Modelo)
-        </CardTitle>
-        <CardDescription>
-          Pre-built frames waiting for lens insertion. Coverage shown in weeks
-          of demand.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="mb-4 grid grid-cols-3 gap-4 text-sm">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <div className="text-xs text-neutral-500">On hand</div>
-            <div className="text-xl font-semibold">{totalOnHand}</div>
+            <CardTitle className="text-base text-neutral-900 dark:text-neutral-100">
+              GB Inventory (Modelo) — by GB SKU
+            </CardTitle>
+            <CardDescription className="mt-1">
+              Open-PO demand vs. on-hand GB inventory by GB SKU (879–904). Gap
+              columns are highlighted red when negative.{" "}
+              <span className="font-medium text-red-600 dark:text-red-400">
+                {shortages}
+              </span>{" "}
+              SKU{shortages === 1 ? "" : "s"} short on availability vs. open PO.
+              Totals row covers all {computed.length} SKUs regardless of filter.
+            </CardDescription>
           </div>
-          <div>
-            <div className="text-xs text-neutral-500">Weekly demand</div>
-            <div className="text-xl font-semibold">{totalDemand}</div>
-          </div>
-          <div>
-            <div className="text-xs text-neutral-500">SKUs &lt; 0.7w</div>
-            <div className="text-xl font-semibold text-red-600">{lowSku}</div>
-          </div>
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAll((v) => !v)}
+              className="shrink-0 rounded-md border border-neutral-200 px-2.5 py-1 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
+            >
+              {showAll
+                ? `Hide ${hiddenCount} idle SKU${hiddenCount === 1 ? "" : "s"}`
+                : `Show all (${computed.length} SKUs)`}
+            </button>
+          )}
         </div>
+      </CardHeader>
+      <CardContent className="p-0">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b border-neutral-200 text-left text-xs font-medium text-neutral-500 dark:border-neutral-800">
+          <table className="w-full border-collapse text-sm">
+            <thead className="border-b border-neutral-200 bg-neutral-50/60 dark:border-neutral-800 dark:bg-neutral-900/40">
               <tr>
-                <th className="py-2">Frame</th>
-                <th className="py-2">Color</th>
-                <th className="py-2 text-right">On hand</th>
-                <th className="py-2 text-right">Weekly demand</th>
-                <th className="py-2 text-right">Coverage</th>
+                <th className="sticky left-0 z-10 bg-neutral-50/95 px-4 py-2 text-left text-xs font-semibold text-neutral-700 dark:bg-neutral-900/95 dark:text-neutral-200">
+                  SKU
+                </th>
+                {COLUMNS.map((c) => (
+                  <th
+                    key={c.key}
+                    className={cn(
+                      "px-3 py-2 text-right text-xs font-semibold text-neutral-700 dark:text-neutral-200",
+                      c.isGap && "italic"
+                    )}
+                  >
+                    {c.label}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {sorted.slice(0, 10).map((row) => {
-                const cov = coverage(row);
-                return (
-                  <tr
-                    key={`${row.frameShape}-${row.frameColor}`}
-                    className="border-b border-neutral-100 last:border-0 dark:border-neutral-800"
-                  >
-                    <td className="py-2">{row.frameShape}</td>
-                    <td className="py-2">{row.frameColor}</td>
-                    <td className="py-2 text-right tabular-nums">
-                      {row.onHand}
-                    </td>
-                    <td className="py-2 text-right tabular-nums">
-                      {row.weeklyDemand}
-                    </td>
-                    <td className="py-2 text-right">
-                      <Badge variant={coverageVariant(cov)}>
-                        {cov.toFixed(2)}w
-                      </Badge>
-                    </td>
-                  </tr>
-                );
-              })}
+              {visibleRows.map((r) => (
+                <tr
+                  key={r.sku}
+                  className="border-b border-neutral-100 last:border-0 dark:border-neutral-800"
+                >
+                  <td className="sticky left-0 z-10 bg-white px-4 py-2 font-mono text-xs font-medium text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200">
+                    {r.sku}
+                  </td>
+                  {COLUMNS.map((c) => {
+                    const v = r[c.key] as number;
+                    const { cls, text } = renderCell(v, c.isGap);
+                    return (
+                      <td
+                        key={c.key}
+                        className={cn("px-3 py-2 text-right text-sm", cls)}
+                      >
+                        {text}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
             </tbody>
+            <tfoot className="border-t-2 border-neutral-300 bg-neutral-50/80 dark:border-neutral-700 dark:bg-neutral-900/60">
+              <tr>
+                <td className="sticky left-0 z-10 bg-neutral-50/95 px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700 dark:bg-neutral-900/95 dark:text-neutral-200">
+                  Total
+                </td>
+                {COLUMNS.map((c) => {
+                  const v = totals[c.key];
+                  const { cls, text } = renderCell(v, c.isGap);
+                  return (
+                    <td
+                      key={c.key}
+                      className={cn(
+                        "px-3 py-2.5 text-right text-sm font-semibold",
+                        cls
+                      )}
+                    >
+                      {text}
+                    </td>
+                  );
+                })}
+              </tr>
+            </tfoot>
           </table>
         </div>
       </CardContent>

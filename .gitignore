@@ -29,6 +29,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+dev.log
+
+# bundled standalone HTML (regenerate via inline-html.py)
+/BTO-Dashboard.html
 
 # env files (can opt-in for committing if needed)
 .env*

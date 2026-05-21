@@ -25,19 +25,28 @@ import {
 export function MltTrend({
   data,
   project,
+  mltTarget,
 }: {
   data: WeeklyAchievement[];
   project: Project;
+  mltTarget?: number;
 }) {
-  const target = project === "hypernova" ? "28 days" : "48 working hours";
+  const targetVal = mltTarget ?? (project === "hypernova" ? 28 : 48);
+  const target =
+    project === "hypernova" ? `${targetVal} days` : `${targetVal} working hours`;
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base text-neutral-900 dark:text-neutral-100">
-          Weekly MLT Achievement
+          Weekly MLT Achievement Rate
         </CardTitle>
         <CardDescription>
-          % of POs shipped within target ({target}) — by ship week
+          <span className="font-medium text-neutral-700 dark:text-neutral-200">
+            Achievement = units produced within committed lead time ÷ total
+            units produced (weekly).
+          </span>{" "}
+          Target {target}; goal 90%. Bars show unit volume; line shows the
+          weekly rate.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -78,15 +87,15 @@ export function MltTrend({
               />
               <Bar
                 yAxisId="count"
-                dataKey="shipped"
-                name="Shipped"
+                dataKey="unitsProduced"
+                name="Units produced"
                 fill="#94a3b8"
                 radius={[4, 4, 0, 0]}
               />
               <Bar
                 yAxisId="count"
-                dataKey="onTime"
-                name="On-time"
+                dataKey="unitsOnTime"
+                name="Units on-time"
                 fill="#0ea5e9"
                 radius={[4, 4, 0, 0]}
               />
